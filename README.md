@@ -37,7 +37,7 @@ Originals are never modified. Output is written atomically, only after validatio
 
 ## Requirements
 
-- Python 3.15+
+- Python 3.12+
 - [uv](https://docs.astral.sh/uv/) (recommended) or pip
 - [Tesseract OCR](https://github.com/tesseract-ocr/tesseract), only used for stamps on pages
   without a text layer (`sudo apt install tesseract-ocr` on Debian/Ubuntu)
@@ -54,18 +54,20 @@ uv sync
 
 ## Usage
 
+Run via the installed `remove-watermarks` command (or `uv run pdf_watermark_remover.py`):
+
 ```bash
 # Clean every PDF in ./Books, writing results to ./Books/Clean
-uv run pdf_watermark_remover.py
+uv run remove-watermarks
 
 # Clean a specific directory into a chosen output directory
-uv run pdf_watermark_remover.py "/Downloaded PDFs" -o "/Downloaded PDFs/cleaned"
+uv run remove-watermarks "/Downloaded PDFs" -o "/Downloaded PDFs/cleaned"
 
 # Report what would be removed without writing anything
-uv run pdf_watermark_remover.py "/Downloaded PDFs" --dry-run
+uv run remove-watermarks "/Downloaded PDFs" --dry-run
 
 # List every rejected watermark candidate, not just a summary
-uv run pdf_watermark_remover.py "/Downloaded PDFs" -v
+uv run remove-watermarks "/Downloaded PDFs" -v
 ```
 
 | Option | Description |
@@ -93,7 +95,10 @@ All detection rules and safety limits live in `watermark_config.yaml`:
 - `safety`: hard limits applied to every file (largest image is always protected, maximum
   promotional pages, blank-page check, render comparison DPI and tolerance).
 - `general.generic_rules`: fallback rules for files from unrecognized sources.
-- `processing`: OCR resolution and confidence, stamp thresholds, inpaint radius, margin trimming.
+- `processing`: OCR resolution and confidence, stamp thresholds, inpaint radius, margin trimming,
+  parallel batch workers (`batch_parallel_workers`), and optional JSON batch report
+  (`include_removal_report`, writes `removal_report.json` into the output directory).
+- `validation`: minimum remaining pages required after removing promotional pages (`min_pages`).
 
 To support a new watermark, add its fingerprint to the config rather than loosening the
 safety limits.

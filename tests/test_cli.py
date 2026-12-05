@@ -144,3 +144,59 @@ def test_main_logs_trimmed_margins(tmp_path, caplog):
     with caplog.at_level(logging.INFO):
         assert pwr.main([str(d)]) == 0
     assert "h.pdf: trimmed blank watermark margins on 2 page(s)" in caplog.text
+    assert all(r.name == "pdf_watermark_remover" for r in caplog.records)
+
+
+def test_batch_parallel_workers_preserves_order_and_cleans_all(books, tmp_path, cfg, monkeypatch):
+    from concurrent.futures import ProcessPoolExecutor
+    used_workers = []
+
+    class SpyPool(ProcessPoolExecutor):
+        def __init__(self, max_workers=None, **kwargs):
+            used_workers.append(max_workers)
+            super().__init__(max_workers=max_workers, **kwargs)
+
+    monkeypatch.setattr(pwr, "ProcessPoolExecutor", SpyPool)
+    cfg["processing"]["batch_parallel_workers"] = 2
+    out = tmp_path / "out"
+    results = pwr.batch_process(str(books), str(out), cfg)
+    assert used_workers == [2]
+    assert list(results) == ["SHOUTY.PDF", "good.pdf", "other.pdf"]
+    assert [r.status for r in results.values()] == ["cleaned", "cleaned", "skipped"]
+    assert sorted(os.listdir(out)) == ["SHOUTY.PDF", "good.pdf"]
+
+
+def test_batch_single_worker_runs_in_process(books, tmp_path, cfg, monkeypatch):
+    cfg["processing"]["batch_parallel_workers"] = 1
+    calls = []
+    real = pwr.process_pdf
+
+    def spy(*args, **kwargs):
+        calls.append(args[0])
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(pwr, "process_pdf", spy)
+    pwr.batch_process(str(books), str(tmp_path / "out"), cfg)
+    assert len(calls) == 3
+
+
+def test_batch_writes_removal_report_when_enabled(books, tmp_path, cfg):
+    import json
+    cfg["processing"]["include_removal_report"] = True
+    out = tmp_path / "out"
+    pwr.batch_process(str(books), str(out), cfg)
+    report_path = out / "removal_report.json"
+    assert report_path.exists()
+    report = json.loads(report_path.read_text(encoding="utf-8"))
+    assert report["summary"] == {"cleaned": 2, "dry-run": 0, "skipped": 1, "failed": 0}
+    assert list(report["files"]) == ["SHOUTY.PDF", "good.pdf", "other.pdf"]
+    assert report["files"]["good.pdf"]["status"] == "cleaned"
+    assert report["files"]["good.pdf"]["removed"] == ["/Wm"]
+    assert report["files"]["other.pdf"]["status"] == "skipped"
+
+
+def test_batch_dry_run_never_writes_removal_report(books, tmp_path, cfg):
+    cfg["processing"]["include_removal_report"] = True
+    out = tmp_path / "out"
+    pwr.batch_process(str(books), str(out), cfg, dry_run=True)
+    assert not out.exists()

@@ -40,9 +40,6 @@ services:
         - name: "/Form0"             # source not yet known; looser checks
           min_page_ratio: 0.9
           max_page_area_ratio: 0.05
-      color_mappings:       # Typical overlay colors (RGB)
-        light_gray: [0.9, 0.9, 0.9]
-        mid_gray: [0.7, 0.7, 0.7]
 
   hathitrust:
     # A file is treated as a HathiTrust PDF if any of these match (verified on
@@ -78,17 +75,13 @@ services:
         - "/PxCBC"           # verified: left-margin strip ("Generated through HathiTrust ...")
         - "/PxCBF"           # Bottom-right variant
         - "/PxCBG"           # Center variant for books
-      position_indicators:   # Common bounding boxes
-        - [0, 0, 120, 30]    # Top-left corner
-        - [480, 700, 600, 730]  # Bottom-right corner
 
   internet_archive:
     # IA-specific promotional pages and watermarks
     promotional_pages:
-      anchor_page: 2        # Typically page 3 (0-indexed)
       xobject_signature: "/Im001"  # Cover page image marker
       signature_length: 8420      # Known promotional image size
-      search_pages: {first: 4, last: 2}  # anchor_page must fall inside this window
+      search_pages: {first: 4, last: 2}
       min_signals: 2              # signals that must agree: text_signatures, xobject_signature
       text_signatures:
         - "digitized by the internet archive"
@@ -98,8 +91,6 @@ services:
       text_patterns:
         - "digital library"
         - "public domain"
-      opacity_range: [0.3, 0.6]   # Typical IA watermark opacity
-      diagonal_orientation: true    # Most IA watermarks are diagonal
 
 # Hard safety limits, enforced for every file
 safety:
@@ -112,11 +103,7 @@ safety:
 
 # General watermark detection settings
 general:
-  # Visual watermark characteristics
-  watermark_coverage_ratio: 0.4     # Min 40% page coverage to be considered
-  transparency_threshold: 0.2       # Below this = fully opaque
-
-  # Text watermark patterns (OCR detection)
+  # Text watermark patterns (text layer and OCR detection)
   text_signatures:
     - "confidential"
     - "sample"
@@ -133,19 +120,6 @@ general:
     xobject_names: ["/Wm", "/Form0"]  # names alone, as the original code matched on every file
     ocg_names: ["Watermark"]          # images inside a form on an optional-content layer with this name
 
-  # Structural detection parameters
-  bounding_box_rules:
-    full_page:                        # Covers entire page
-      width_ratio: [0.95, 1.05]      # 95-105% of page width
-      height_ratio: [0.95, 1.05]     # 95-105% of page height
-    corner_overlay:                   # Corner placement
-      corner: "top-right"
-      max_area_percent: 15            # Max 15% of page area
-
-  # Removal safety constraints
-  max_removal_percentage: 15         # Warn if >15% content removed
-  required_confirmation: true         # Interactive prompt before major changes
-
 # Processing behavior flags
 processing:
   # Fallback methods when primary techniques fail
@@ -157,30 +131,13 @@ processing:
   inpaint_radius: 3                  # cv2.inpaint neighbourhood radius in pixels
   trim_vacated_margins: true         # crop away blank strips left where removed watermarks sat
   max_trim_margin_ratio: 0.1         # never trim a margin wider than 10% of the page
-  allow_rasterization: false         # Default false to preserve text
-  aggressive_cleanup: false          # Set true for corrupted PDFs
 
   # Performance tuning
-  batch_parallel_workers: 4          # Number of parallel processes
-  memory_limit_mb: 2048             # RAM ceiling during processing
+  batch_parallel_workers: 4          # Number of parallel processes (1 = sequential)
 
   # Output handling
-  include_removal_report: true      # Generate changes summary
-  pdf_version_compatibility: "1.7"   # Target PDF standard
+  include_removal_report: false      # Write removal_report.json into output_dir after batch runs
 
-# Validation signatures (PDF integrity checks)
+# Validation settings
 validation:
-  # Required objects after cleanup
-  must_contain:
-    - "/Root/Pages"
-    - "/Root/Version"
-
-  # Forbidden objects in clean output
-  must_not_contain:
-    - "/Watermark"
-    - "/Artifact << /Subtype /Watermark"
-    - "/OCProperties"                # Watermark layer groups
-
-  # Sanity checks
-  min_pages: 1                      # At least 1 page required
-  max_ratio_decrease: 0.3           # Max 30% file size reduction
+  min_pages: 1                       # At least 1 page required

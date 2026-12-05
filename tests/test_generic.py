@@ -144,3 +144,23 @@ def test_generic_safety_ignores_pages_being_deleted(tmp_path, cfg):
     path = make_hathi_pdf(tmp_path / "h.pdf", keys=("/Zz1",), cover=True)
     assert names(scan(path, cfg)) == []
     assert names(scan(path, cfg, exclude=(0,))) == ["/Zz1"]
+
+
+def test_direct_xobject_candidate_is_rejected_not_crashed(tmp_path, cfg):
+    path = make_pdf(tmp_path / "a.pdf", body_pages=2, wm_name=None, **OTHER)
+    with pikepdf.open(path) as pdf:
+        for page in pdf.pages:
+            page.Resources.XObject["/Form0"] = pikepdf.Dictionary(Subtype=pikepdf.Name.Form)
+        result = pwr.find_generic_watermarks(pdf, cfg)
+    assert result.found == []
+    assert ("/Form0", "not a shared indirect object") in result.rejected
+
+
+def test_zero_area_mediabox_is_rejected(tmp_path, cfg):
+    path = make_pdf(tmp_path / "a.pdf", body_pages=1, wm_name="/Form0", wm_kind="form",
+                    wm_placement=(10, 10, 1, 1), **OTHER)
+    with pikepdf.open(path) as pdf:
+        pdf.pages[0].MediaBox = pikepdf.Array([0, 0, 0, 0])
+        result = pwr.find_generic_watermarks(pdf, cfg)
+    assert result.found == []
+    assert ("/Form0", "page 0 has empty MediaBox") in result.rejected

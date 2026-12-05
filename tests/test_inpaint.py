@@ -113,3 +113,36 @@ def test_image_with_colour_key_mask_is_refused(tmp_path, cfg):
     doc = pymupdf.open(path)
     assert pwr.inpaint_stamp(doc, 0, STAMP_BOX_PDF, cfg, pwr.image_usage(doc)) == \
         "image under the stamp has a mask"
+
+
+def test_image_drawn_twice_on_same_page_is_refused(tmp_path, cfg):
+    path = make_scanned_pdf(tmp_path / "s.pdf", pages=1)
+    with pikepdf.open(path, allow_overwriting_input=True) as pdf:
+        pdf.pages[0].Contents[0].write(
+            b"q 612 0 0 792 0 0 cm /Scan Do Q\nq 100 0 0 100 10 10 cm /Scan Do Q\n"
+        )
+        pdf.save(path)
+    with pymupdf.open(path) as doc:
+        assert pwr.inpaint_stamp(doc, 0, STAMP_BOX_PDF, cfg, pwr.image_usage(doc)) == \
+            "image under the stamp is drawn more than once on the page"
+
+
+def test_multiple_stamps_on_same_image_inpaint_once(tmp_path, cfg, monkeypatch):
+    import cv2
+    path = make_scanned_pdf(tmp_path / "s.pdf", pages=1)
+    calls = []
+    real_inpaint = cv2.inpaint
+
+    def spy(*args, **kwargs):
+        calls.append(1)
+        return real_inpaint(*args, **kwargs)
+
+    monkeypatch.setattr(cv2, "inpaint", spy)
+    second_box = (375, 650, 500, 680)
+    with pymupdf.open(path) as doc:
+        problems = pwr.inpaint_stamps(doc, 0, [STAMP_BOX_PDF, second_box], cfg, pwr.image_usage(doc))
+        assert problems == [None, None]
+        assert len(calls) == 1
+        after = render(doc, 0)
+        rows, cols = box_slice(STAMP_BOX_PDF)
+        assert after[rows, cols].min() > 200

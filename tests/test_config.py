@@ -32,3 +32,14 @@ def test_config_without_safety_section_raises(tmp_path):
     text = open(CONFIG_PATH).read().replace("\nsafety:", "\nnot_safety:")
     with pytest.raises(yaml.YAMLError, match="safety"):
         pwr.load_config(write(tmp_path, text))
+
+
+def test_shipped_config_has_no_unused_sections():
+    config = pwr.load_config(CONFIG_PATH)
+    assert "aggressive_cleanup" not in config["processing"]
+    assert "pdf_version_compatibility" not in config["processing"]
+    assert "opacity_range" not in config["services"]["internet_archive"]["watermarks"]
+    assert "diagonal_orientation" not in config["services"]["internet_archive"]["watermarks"]
+    assert config["validation"] == {"min_pages": 1}
+    assert config["processing"]["batch_parallel_workers"] >= 1
+    assert config["processing"]["include_removal_report"] is False

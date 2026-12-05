@@ -194,3 +194,53 @@ def test_word_past_the_page_edge_is_not_hidden_by_the_crop(tmp_path, cfg):
             page.set_cropbox(crop)
         doc.save(path + ".2.pdf")
     assert pwr.validate_output(src + ".2.pdf", out + ".2.pdf", [], rects, cfg) == []
+
+
+def test_page_size_change_is_reported(tmp_path, cfg):
+    src = make_pdf(tmp_path / "a.pdf", body_pages=1)
+    out = build_output(src, tmp_path / "b.pdf", edit=lambda doc: doc[0].set_rotation(90))
+    problems = pwr.validate_output(src, out, [0], {1: WM_RECTS[1]}, cfg)
+    assert problems == ["page 2 page size changed"]
+
+
+def test_rotated_page_watermark_removal_validates(tmp_path, cfg):
+    src = make_pdf(tmp_path / "a.pdf", body_pages=1, wm_placement=(100, 300, 150, 150))
+    with pikepdf.open(src, allow_overwriting_input=True) as pdf:
+        pdf.pages[1].Rotate = 90
+        pdf.save(src)
+    out = build_output(src, tmp_path / "b.pdf")
+    assert pwr.validate_output(src, out, [0], {1: [(100, 300, 250, 450)]}, cfg) == []
+
+
+def test_nonzero_mediabox_origin_validates(tmp_path, cfg):
+    src = make_pdf(tmp_path / "a.pdf", body_pages=1, wm_placement=(100, 300, 150, 150))
+    with pikepdf.open(src, allow_overwriting_input=True) as pdf:
+        pdf.pages[1].MediaBox = pikepdf.Array([20, 30, 632, 822])
+        pdf.save(src)
+    out = build_output(src, tmp_path / "b.pdf")
+    assert pwr.validate_output(src, out, [0], {1: [(100, 300, 250, 450)]}, cfg) == []
+
+
+def test_preexisting_cropbox_validates(tmp_path, cfg):
+    src = make_pdf(tmp_path / "a.pdf", body_pages=1)
+    with pikepdf.open(src, allow_overwriting_input=True) as pdf:
+        pdf.pages[1].CropBox = pikepdf.Array([10, 10, 600, 780])
+        pdf.save(src)
+    out = build_output(src, tmp_path / "b.pdf")
+    assert pwr.validate_output(src, out, [0], {1: WM_RECTS[1]}, cfg) == []
+
+
+def test_cropped_page_renders_original_only_once(tmp_path, cfg, monkeypatch):
+    src, out, rects = hathi_output(tmp_path, (21, 31, 612, 792))
+    real = pwr._render_gray
+    calls = []
+
+    def spy(page, dpi):
+        calls.append(page.parent.name)
+        return real(page, dpi)
+
+    monkeypatch.setattr(pwr, "_render_gray", spy)
+    assert pwr.validate_output(src, out, [], rects, cfg) == []
+    # 2 pages total: each page renders `before` once and `after` once (4 total, not 6).
+    assert calls.count(src) == 2
+    assert calls.count(out) == 2

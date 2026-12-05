@@ -144,3 +144,16 @@ def test_self_referencing_form_does_not_recurse_forever():
 def test_placements_report_only_page_level_names():
     page, _, _ = nested_page("/CBJ Do", "q 50 0 0 10 5 5 cm /PxCBA Do Q")
     assert set(pwr.xobject_placements(page)) == {"/CBJ"}
+
+
+def test_form_without_bbox_and_non_image_xobject_are_ignored():
+    pdf = Pdf.new()
+    bad_form = pdf.make_indirect(Stream(pdf, b"", Type=Name.XObject, Subtype=Name.Form))
+    ps_obj = pdf.make_indirect(Stream(pdf, b"", Type=Name.XObject, Subtype=Name("/PS")))
+    resources = Dictionary(XObject=Dictionary(Bad=bad_form, Ps=ps_obj, Wm=_wm_image(pdf, 10, 10)))
+    content = b"1 2 cm Do /Bad Do /Ps Do q 10 0 0 10 0 0 cm /Wm Do Q"
+    page = Dictionary(Type=Name.Page, MediaBox=Array([0, 0, 612, 792]), Resources=resources,
+                      Contents=pdf.make_indirect(Stream(pdf, content)))
+    pdf.pages.append(pikepdf.Page(page))
+    _open_pdfs.append(pdf)
+    assert pwr.xobject_placements(pdf.pages[0]) == {"/Wm": [(0, 0, 10, 10)]}

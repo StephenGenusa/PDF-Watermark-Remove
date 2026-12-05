@@ -96,3 +96,29 @@ def test_ocr_respects_minimum_confidence(tmp_path, cfg):
     path = make_scanned_pdf(tmp_path / "s.pdf", pages=2)
     result = pwr.find_text_stamps(pymupdf.open(path), cfg, service=None)
     assert result.found == [] and result.reported == []
+
+
+def test_text_layer_matches_whole_words_and_ignores_empty_phrases(tmp_path, cfg):
+    cfg["general"]["text_signatures"] = ["sample", "draft", "do not copy", "", "..."]
+    path = with_text(make_pdf(tmp_path / "a.pdf", body_pages=2, **OTHER), range(2),
+                     "--- sampled drafted do not copy!")
+    with pymupdf.open(path) as doc:
+        result = pwr.find_text_stamps(doc, cfg, service=None)
+    assert found(result) == [(0, "do not copy"), (1, "do not copy")]
+
+
+def test_rotated_page_stamp_maps_to_pdf_coordinates(tmp_path, cfg):
+    path = make_pdf(tmp_path / "a.pdf", body_pages=2, **OTHER)
+    with pymupdf.open(path) as doc:
+        for page in doc:
+            page.set_rotation(90)
+            page.insert_text((100, 100), "CONFIDENTIAL", fontsize=12, render_mode=3)
+        out = str(tmp_path / "rot.pdf")
+        doc.save(out)
+    with pymupdf.open(out) as doc:
+        result = pwr.find_text_stamps(doc, cfg, service=None)
+        assert found(result) == [(0, "confidential"), (1, "confidential")]
+        # Round-trip back to rotated page space should land near (100, 100)
+        page_rect = pwr._from_pdf_rect(result.found[0].rect, doc[0])
+        assert page_rect.x0 == pytest.approx(100, abs=2)
+        assert page_rect.y1 == pytest.approx(100, abs=4)

@@ -1,8 +1,14 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
 [project]
 name = "removewatermarks"
 version = "0.1.0"
+description = "Remove watermarks, promotional pages, and repeated stamps from scanned public domain PDFs"
+readme = "README.md"
 license = "MIT"
-requires-python = ">=3.15"
+requires-python = ">=3.12"
 dependencies = [
     "numpy>=2.5.4",
     "opencv-python>=5.0.0.93",
@@ -12,11 +18,17 @@ dependencies = [
     "pyyaml>=6.0.3",
 ]
 
+[project.scripts]
+remove-watermarks = "pdf_watermark_remover:main"
+
 [dependency-groups]
 dev = [
     "pytest>=9.1.1",
     "pytest-cov>=7.1.0",
 ]
+
+[tool.hatch.build.targets.wheel]
+only-include = ["pdf_watermark_remover.py", "watermark_config.yaml"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

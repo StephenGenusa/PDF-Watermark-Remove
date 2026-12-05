@@ -259,3 +259,49 @@ def test_crop_to_a_fractional_page_edge_succeeds(tmp_path, out_dir, cfg):
                          producer="HathiTrust Image Server / PDF::API2")
     result = pwr.process_pdf(src, str(out_dir / "h.pdf"), cfg)
     assert (result.status, result.reasons, result.cropped_pages) == ("cleaned", [], [1, 2])
+
+
+def test_all_pages_promotional_fails_cleanly_without_output(tmp_path, out_dir, cfg):
+    src = make_pdf(tmp_path / "cover_only.pdf", body_pages=0, cover="first")
+    result = pwr.process_pdf(src, str(out_dir / "cover_only.pdf"), cfg)
+    assert result.status == "failed"
+    assert result.reasons == ["only 0 page(s) would remain, below minimum of 1"]
+    assert os.listdir(out_dir) == []
+
+
+def test_min_pages_safety_limit_is_enforced(tmp_path, out_dir, cfg):
+    cfg["validation"]["min_pages"] = 3
+    src = make_pdf(tmp_path / "short.pdf", body_pages=2, cover="first")
+    result = pwr.process_pdf(src, str(out_dir / "short.pdf"), cfg)
+    assert result.status == "failed"
+    assert result.reasons == ["only 2 page(s) would remain, below minimum of 3"]
+    assert os.listdir(out_dir) == []
+
+
+def test_only_unremovable_stamps_is_skipped_without_output(tmp_path, out_dir, cfg):
+    # Vector text "SAMPLE" on every page over no image, and no other watermarks or promo pages.
+    src = make_pdf(tmp_path / "v.pdf", producer="Some Scanner", cover=None, wm_name=None,
+                   scan_width=41, scan_placement=(0, 0, 100, 100),
+                   body_text={i: ["SAMPLE"] for i in range(3)}, body_pages=3)
+    result = pwr.process_pdf(src, str(out_dir / "v.pdf"), cfg)
+    assert result.status == "skipped"
+    assert result.reasons == ["nothing to remove"]
+    assert result.notes and "no image under the stamp" in result.notes[0]
+    assert os.listdir(out_dir) == []
+
+
+def test_missing_input_with_existing_output_fails_instead_of_raising(tmp_path, out_dir, cfg):
+    out = out_dir / "existing.pdf"
+    out.write_bytes(b"keep me")
+    result = pwr.process_pdf(str(tmp_path / "missing.pdf"), str(out), cfg)
+    assert result.status == "failed"
+    assert out.read_bytes() == b"keep me"
+
+
+def test_unexpected_mid_pipeline_error_fails_file_cleanly(tmp_path, out_dir, cfg, monkeypatch):
+    src = make_pdf(tmp_path / "a.pdf")
+    monkeypatch.setattr(pwr, "find_text_stamps", lambda *a, **kw: (_ for _ in ()).throw(RuntimeError("boom")))
+    result = pwr.process_pdf(src, str(out_dir / "a.pdf"), cfg)
+    assert result.status == "failed"
+    assert "boom" in result.reasons[0]
+    assert os.listdir(out_dir) == []

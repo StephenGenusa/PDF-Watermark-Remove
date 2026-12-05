@@ -58,3 +58,14 @@ def test_pages_being_deleted_do_not_veto_a_stamp(tmp_path, cfg):
     pdf = pikepdf.open(path)
     assert pwr.find_hathitrust_watermarks(pdf, cfg).found == []
     assert [w.name for w in pwr.find_hathitrust_watermarks(pdf, cfg, exclude_pages=(0,)).found] == ["/PxCBA"]
+
+
+def test_direct_hathitrust_watermark_is_rejected(tmp_path, cfg):
+    path = make_hathi_pdf(tmp_path / "h.pdf", pages=1)
+    with pikepdf.open(path) as pdf:
+        pdf.pages[0].Resources.XObject.CBJ.Resources.XObject["/PxCBA"] = pikepdf.Dictionary(
+            Subtype=pikepdf.Name.Image
+        )
+        result = pwr.find_hathitrust_watermarks(pdf, cfg)
+    assert result.found == []
+    assert ("/PxCBA", "not a shared indirect object") in result.rejected
